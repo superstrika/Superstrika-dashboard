@@ -145,7 +145,7 @@ function showLogin() {
       try { await post("login", { password: password.value }); await begin(); } catch (err) { problem.textContent = err.message; password.select(); }
       button.disabled = false;
     },
-  }, h("div.brand", { style: "padding:0" }, h("img", { src: "icon.svg", alt: "" }), "Superstrika Console"),
+  }, h("div.brand", { style: "padding:0" }, h("img", { src: "icon.svg", alt: "" }), "Superstrika Dashboard"),
     h("label.field", { htmlFor: "password" }, h("span", "Team password"), password), problem, button)));
   password.focus();
 }
@@ -153,7 +153,7 @@ function showLogin() {
 async function begin() {
   state.session = await get("session");
   state.run = state.session.run;
-  document.title = state.session.hostname + " · Console";
+  document.title = state.session.hostname + " · Dashboard";
   runChip = h("a.chip", { href: "#runner", style: "text-decoration:none" });
   content = h("div");
   app.replaceChildren(h("div.shell",

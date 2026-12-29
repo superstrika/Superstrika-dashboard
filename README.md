@@ -1,4 +1,4 @@
-# Superstrika Console
+# Superstrika Dashboard
 
 A web dashboard for the robot: hardware, programs, a console and settings. It only reads the code in `Superstrika/` and never changes it.
 

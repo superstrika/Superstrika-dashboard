@@ -1,6 +1,6 @@
 # install.sh fills in the names between @ signs.
 [Unit]
-Description=Superstrika Console (robot dashboard)
+Description=Superstrika Dashboard
 After=network.target
 
 [Service]

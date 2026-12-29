@@ -1,4 +1,4 @@
-// Superstrika Console: a web dashboard for the robot that stays out of the robot's way.
+// Superstrika Dashboard: a web dashboard for the robot that stays out of the robot's way.
 package main
 
 import (
@@ -90,7 +90,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("Superstrika Console is ready on port %d", *port)
+	log.Printf("Superstrika Dashboard is ready on port %d", *port)
 	web := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10}
 	stop, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer cancel()
