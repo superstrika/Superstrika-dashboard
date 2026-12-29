@@ -4,11 +4,14 @@ Options arrive as one JSON argument, commands as JSON lines on stdin, answers as
 stdout. Pictures go through the same socket as the Runner's live preview (preview.py).
 Runs only while the camera panel is open.
 """
+import base64
+import datetime
 import json
 import math
 import os
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -24,6 +27,7 @@ import robotpkg
 
 MIN_CROP = 300  # sensor pixels, as in robot/calibration/focus_tuner.py
 VIEW = 640
+MIN_FREE = 500 * 1000 * 1000  # bytes to leave on the SD card when saving photos
 
 # Picamera2 controls worth showing, with a label and a slider step.
 PI_CONTROLS = {
@@ -74,8 +78,10 @@ class PiCamera:
     def __init__(self, options):
         from picamera2 import Picamera2
         self.cam = Picamera2(camera_num=options["index"])
+        # Photos are taken from the same stream as the view, so a photo is exactly what was shown.
+        self.size = int(clamp(options.get("size") or VIEW, VIEW, min(self.cam.sensor_resolution))) // 2 * 2
         self.cam.configure(self.cam.create_preview_configuration(
-            main={"size": (VIEW, VIEW), "format": "RGB888"}, raw={"size": self.cam.sensor_resolution}))
+            main={"size": (self.size, self.size), "format": "RGB888"}, raw={"size": self.cam.sensor_resolution}))
         self.limits = self.cam.camera_controls
         self.area = tuple(self.limits["ScalerCrop"][1])
         self.crop = squareCrop(options.get("crop"), self.area)
@@ -146,6 +152,11 @@ class PiCamera:
             request.release()
         return frame
 
+    def photo(self, frame):
+        """Enlarging a small crop adds no detail, only bytes."""
+        side = min(self.size, self.crop[2])
+        return cv2.resize(frame, (side, side), interpolation=cv2.INTER_AREA) if side < self.size else frame
+
     def close(self):
         self.cam.close()
 
@@ -193,7 +204,10 @@ class UsbCamera:
         if not ok:
             raise RuntimeError("The camera stopped sending pictures")
         x, y, side = self.crop
-        return cv2.resize(frame[y:y + side, x:x + side], (VIEW, VIEW))
+        return frame[y:y + side, x:x + side]
+
+    def photo(self, frame):
+        return frame
 
     def close(self):
         self.cam.release()
@@ -225,6 +239,29 @@ class StandInServo:
         self.angle = angle
 
 
+def savePhoto(folder, kind, picture):
+    """Saves a JPEG. It gets its final name only when it is complete, so a zip never holds half of one."""
+    os.makedirs(folder, exist_ok=True)
+    if shutil.disk_usage(folder).free < MIN_FREE:
+        raise RuntimeError("The SD card is almost full. Download the photos first")
+    ok, jpeg = cv2.imencode(".jpg", picture, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    if not ok:
+        raise RuntimeError("The photo could not be converted to JPEG")
+    name = f"{kind}_{datetime.datetime.now():%Y%m%d_%H%M%S_%f}.jpg"
+    partial = os.path.join(folder, name + ".part")
+    try:
+        with open(partial, "wb") as f:
+            f.write(jpeg.tobytes())
+        os.replace(partial, os.path.join(folder, name))
+    finally:
+        if os.path.exists(partial):
+            os.remove(partial)
+    small = cv2.resize(picture, (160, 160), interpolation=cv2.INTER_AREA)
+    _, thumb = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 70])
+    return {"name": name, "bytes": len(jpeg), "width": picture.shape[1], "height": picture.shape[0],
+            "thumb": base64.b64encode(thumb.tobytes()).decode()}
+
+
 def live(options, bridge, commands):
     camera = (PiCamera if options["kind"] == "pi" else UsbCamera)(options)
     controls = camera.controls()
@@ -233,9 +270,13 @@ def live(options, bridge, commands):
     lastInfo, frames = time.monotonic(), 0
     try:
         while True:
+            photos = []
             while not commands.empty():
                 m = commands.get()
                 try:
+                    if m["cmd"] == "capture":
+                        photos.append(m)  # answered below, with the next picture
+                        continue
                     if m["cmd"] == "set":
                         values[m["name"]] = m["value"]
                         camera.set(m["name"], m["value"], values)
@@ -244,7 +285,13 @@ def live(options, bridge, commands):
                     send(id=m.get("id"), ok=True, crop=camera.crop)
                 except Exception as e:
                     send(id=m.get("id"), ok=False, error=str(e))
-            frame = camera.read()
+            full = camera.read()
+            for m in photos:
+                try:
+                    send(id=m.get("id"), ok=True, photo=savePhoto(options["captureDir"], options["kind"], camera.photo(full)))
+                except Exception as e:
+                    send(id=m.get("id"), ok=False, error=str(e))
+            frame = full if full.shape[:2] == (VIEW, VIEW) else cv2.resize(full, (VIEW, VIEW))
             frames += 1
             bridge.show("camera", frame)
             now = time.monotonic()

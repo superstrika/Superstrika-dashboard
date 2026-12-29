@@ -20,6 +20,11 @@ These things could not be tested without the robot. **Lift the wheels off the gr
 - [ ] Pi camera: picture, focus, white balance, crop. USB camera: picture and its controls.
 - [ ] Model test: the distance is about right with the ball at a measured distance.
 
+## Capture
+
+- [ ] `Enter` takes a photo with both cameras. The Pi camera also works at 2592 × 2592.
+- [ ] **Download and delete** gives a zip that opens, and the count goes back to 0.
+
 ## Runner and Console
 
 - [ ] Start `robot/tests/forward.py`, press Stop: the wheels stop and stay off.

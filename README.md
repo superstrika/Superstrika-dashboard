@@ -36,6 +36,12 @@ The dashboard uses plain HTTP, and its console can run any command on the Pi. Us
 - Programs run in their own cgroup, with 200 times the CPU weight of the dashboard.
 - Without live preview, a program is started as plain Python. With live preview, `cv2.imshow` is redirected to the browser, and pictures are only encoded while someone watches.
 
+## Capture
+
+Takes photos from either camera for training the model. `Enter` captures, `1` to `9` choose a camera, `Backspace` deletes the last photo. Photos are saved in `data/captures/`, exactly as shown and without boxes.
+
+**Download and delete** sends all photos as one zip. The Pi deletes them only after the browser has the whole file, and photos taken during the download stay. Until you leave the page, you can save the same zip again. The zip packs the photos without shrinking them, because JPEGs are compressed already.
+
 ## Safety
 
 - **Stop all** kills the running program at once and switches off the motor, dribbler and kicker pins.

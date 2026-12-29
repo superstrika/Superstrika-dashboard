@@ -1,7 +1,9 @@
-// The camera part of the Info page: live view, camera controls and live model test.
+// The camera panel: live view and camera controls, for the Info and the Capture page. On the Info
+// page it also has the live model test. The Capture page passes extra options for the camera.
 import { h, post, attempt, toast, on } from "./app.js";
 
-export function cameraPanel(later) {
+export function cameraPanel(later, capture = null) {
+  const kept = new Map(); // camera -> its settings, so that switching cameras keeps them
   const el = h("div.panel", { hidden: true });
   let devices = [], data = null, device = null, crop = null, area = null, values = {}, focus = null, live = false, opening = false, mode = "live", testSettings = {};
   const picture = h("div.picture"), box = h("div.box", { hidden: true }), info = h("p.small.dim"), side = h("div.stack");
@@ -17,17 +19,19 @@ export function cameraPanel(later) {
     info.textContent = "";
     picture.replaceChildren(m === "test" ? "Loading the model. This can take a minute on the Pi…" : "Starting the camera…");
     picture.classList.toggle("crop", m === "live");
-    await attempt(() => post("camera/start", { mode: m, kind: device.kind.replace("camera-", ""), index: device.index, crop, lensPosition: focus, ...extra }))
+    await attempt(() => post("camera/start", { mode: m, kind: device.kind.replace("camera-", ""), index: device.index, crop, lensPosition: focus, ...capture?.(), ...extra }))
       ?? picture.replaceChildren("The camera is off");
     opening = false;
   }
   function show(d) {
+    if (capture && device) kept.set(device.where, { crop, focus, values });
     device = d;
-    crop = area = focus = null;
+    ({ crop, focus } = kept.get(d.where) || { crop: null, focus: null });
+    area = null;
     el.hidden = false;
     draw();
     begin("live");
-    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (!capture) el.scrollIntoView({ behavior: "smooth", block: "start" });
   }
   function close() {
     if (el.hidden) return;
@@ -36,7 +40,7 @@ export function cameraPanel(later) {
     post("camera/stop").catch(() => {});
   }
   function draw() {
-    el.replaceChildren(h("div.row.between", h("div", h("h2", device.name), h("p.small.dim", device.where)), h("div.row",
+    el.replaceChildren(h("div.row.between", h("div", h("h2", device.name), h("p.small.dim", device.where)), capture ? null : h("div.row",
       h("button", { onclick: () => begin("live") }, "Live view"), h("button", { onclick: testForm }, "Model test"), h("button", { onclick: close }, "Close"))),
       h("div.camera", h("div.stack", { style: "gap:8px" }, picture, info), side));
   }
@@ -66,6 +70,9 @@ export function cameraPanel(later) {
 
   // --- live view ---
   function controls(list) {
+    const before = kept.get(device.where)?.values || {};
+    const changed = list.filter((c) => c.name in before && c.name !== "LensPosition" && before[c.name] !== c.value);
+    for (const c of changed) c.value = before[c.name];
     values = Object.fromEntries(list.map((c) => [c.name, c.value]));
     if (values.LensPosition !== undefined) focus = values.LensPosition;
     const update = [];
@@ -86,9 +93,10 @@ export function cameraPanel(later) {
       return row;
     });
     refresh();
+    changed.forEach((c) => send(c.name));
     side.replaceChildren(h("h3", "Picture"), ...items, items.length ? "" : h("p.small.dim", "This camera has no controls that can be changed."),
       h("div.row", h("button", { onclick: () => setCrop(null) }, "Whole picture"), device.kind === "camera-pi" ? h("button", { onclick: copy }, "Copy as flags") : null),
-      h("p.small.dim", "Drag on the picture to crop it to a square." + (device.kind === "camera-usb" ? " For USB cameras the crop only changes this view." : "")));
+      h("p.small.dim", "Drag on the picture to crop it to a square." + (device.kind === "camera-usb" ? (capture ? "" : " For USB cameras the crop only changes this view.") : "")));
   }
   // queue sends one command at a time and skips values that are already old.
   function queue(make) {
@@ -101,7 +109,8 @@ export function cameraPanel(later) {
       while (waiting.size) {
         const next = waiting.values().next().value;
         waiting.delete(next);
-        await attempt(() => post("camera/command", make(next)));
+        // A command that was on its way while the camera was switched has no one to answer it.
+        await post("camera/command", make(next)).catch((e) => { if (live) toast(e.message, true); });
       }
       busy = false;
     };
@@ -162,5 +171,5 @@ export function cameraPanel(later) {
     picture.replaceChildren(h("img", { src: `api/stream?from=camera&window=${encodeURIComponent(names[0])}&t=${Date.now()}`, alt: "Live camera picture", draggable: false }), box);
   }));
   later(close);
-  return { el, setDevices, show, close };
+  return { el, picture, setDevices, show, close, restart: () => { kept.set(device.where, { crop, focus, values }); begin("live"); }, ready: () => live && !el.hidden };
 }

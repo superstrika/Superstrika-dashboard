@@ -222,6 +222,28 @@ class Camera(unittest.TestCase):
         self.assertTrue(self.command(p, cmd="set", name="AwbEnable", value=False)["ok"])
         self.assertFalse(self.command(p, cmd="set", name="Nope", value=1)["ok"])
 
+    def photo(self, **options):
+        import cv2
+        with tempfile.TemporaryDirectory() as folder:
+            target = os.path.join(folder, "captures")
+            p, stream = self.start(mode="live", captureDir=target, **options)
+            self.read(p, "opened")
+            first, second = (self.command(p, cmd="capture")["photo"] for _ in range(2))
+            self.assertNotEqual(first["name"], second["name"])
+            self.assertEqual(sorted(os.listdir(target)), sorted([first["name"], second["name"]]))
+            self.assertEqual(os.path.getsize(os.path.join(target, first["name"])), first["bytes"])
+            self.assertEqual(cv2.imread(os.path.join(target, first["name"])).shape[:2], (first["height"], first["width"]))
+            return first["width"], first["height"]
+
+    def test_photo_pi_full_size(self):
+        self.assertEqual(self.photo(kind="pi", size=2592), (2592, 2592))
+
+    def test_photo_pi_small_crop_is_not_enlarged(self):
+        self.assertEqual(self.photo(kind="pi", size=2592, crop=[1000, 800, 900]), (900, 900))
+
+    def test_photo_usb(self):
+        self.assertEqual(self.photo(kind="usb"), (480, 480))
+
     def test_usb_live(self):
         p, stream = self.start(mode="live", kind="usb")
         names = {c["name"] for c in self.read(p, "opened")["controls"]}

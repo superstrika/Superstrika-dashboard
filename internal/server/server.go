@@ -41,6 +41,9 @@ type Server struct {
 	web fs.FS
 	hub hub
 
+	captureMu sync.Mutex
+	batches   map[string][]string // zip id -> the photos in it
+
 	files   sync.Map // path -> *asset
 	loginMu sync.Mutex
 	fails   map[string]failure
@@ -60,7 +63,7 @@ type failure struct {
 }
 
 func New(store *config.Store, fake bool, helpers, runtime string, web fs.FS) *Server {
-	s := &Server{Store: store, Fake: fake, Helpers: helpers, Runtime: runtime, web: web, fails: map[string]failure{}}
+	s := &Server{Store: store, Fake: fake, Helpers: helpers, Runtime: runtime, web: web, fails: map[string]failure{}, batches: map[string][]string{}}
 	s.Alerts = hw.NewAlerts(store.Dir(), func(a hw.Alert) { s.hub.send("alert", a) })
 	s.HW = hw.New(fake, s.Alerts)
 	s.Runner = runner.New(func(st runner.State) { s.hub.send("run", st) }, s.programEnded)
@@ -102,6 +105,10 @@ func (s *Server) Handler() http.Handler {
 	private("POST /api/stopall", s.stopAll)
 	private("POST /api/power", s.power)
 	private("GET /api/stream", s.stream)
+
+	private("GET /api/capture", s.captures)
+	private("GET /api/capture/zip", s.captureZip)
+	private("POST /api/capture/delete", s.captureDelete)
 
 	private("GET /api/runner/tree", s.tree)
 	private("POST /api/runner/start", s.start)

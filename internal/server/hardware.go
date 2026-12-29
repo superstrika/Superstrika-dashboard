@@ -229,6 +229,7 @@ func (s *Server) cameraStart(w http.ResponseWriter, r *http.Request) error {
 		in["model"] = filepath.Join(c.Path(c.ModelsDir), name)
 	}
 	in["project"], in["package"] = c.ProjectDir, c.Package()
+	in["captureDir"] = s.captureDir()
 	options, _ := json.Marshal(in)
 
 	s.useMu.Lock()

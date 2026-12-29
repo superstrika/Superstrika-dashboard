@@ -3,12 +3,14 @@
 import * as info from "./info.js";
 import * as runner from "./runner.js";
 import * as terminal from "./console.js";
+import * as capture from "./capture.js";
 import * as settings from "./settings.js";
 
 const pages = {
   info: { title: "Info", page: info, icon: "M4 5h16v12H4zM9 21h6M12 17v4" },
   runner: { title: "Runner", page: runner, icon: "M7 4l13 8-13 8z" },
   console: { title: "Console", page: terminal, icon: "M4 6l6 6-6 6M12 18h8" },
+  capture: { title: "Capture", page: capture, icon: "M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7" },
   settings: { title: "Settings", page: settings, icon: "M4 7h10M18 7h2M4 17h2M10 17h10M16 4.500v5M8 14.500v5" },
 };
 
