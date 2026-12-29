@@ -1,0 +1,28 @@
+# install.sh fills in the names between @ signs.
+[Unit]
+Description=Superstrika Console (robot dashboard)
+After=network.target
+
+[Service]
+Type=simple
+User=@USER@
+SupplementaryGroups=@GROUPS@
+WorkingDirectory=@DIR@
+ExecStart=@DIR@/bin/superstrika-console
+Restart=always
+RestartSec=1
+
+# The dashboard splits its own cgroup, so that robot programs get the CPU before it does.
+Delegate=yes
+DelegateSubgroup=dash
+
+# On stop, the dashboard first ends the running program and switches the motors off.
+KillMode=mixed
+TimeoutStopSec=15
+
+# Remembers which pins were in use if the dashboard crashes. In memory, gone after a reboot.
+RuntimeDirectory=superstrika-console
+RuntimeDirectoryPreserve=yes
+
+[Install]
+WantedBy=multi-user.target
