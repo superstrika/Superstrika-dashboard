@@ -81,6 +81,8 @@ func main() {
 	boot := s.HW.WatchBoot(*data, store.Get().RebootAlert)
 	go s.HW.WatchVoltage(func() bool { return store.Get().LowVoltageAlert })
 
+	go s.Power.Watch()
+
 	if *port == 0 {
 		*port = store.Get().Port
 	}

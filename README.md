@@ -32,9 +32,18 @@ The dashboard uses plain HTTP, and its console can run any command on the Pi. Us
 
 - One small Go program with no dependencies. Your browser does the drawing.
 - Hardware tools are Python helpers that start when you use them and end when you leave the page.
-- While a program runs, the dashboard only passes on its output (at most ten reads a second, four updates a second) and waits for the low-voltage alarm. Scans, pins, cameras and statistics are off.
+- While a program runs, the dashboard only passes on its output (at most ten reads a second, four updates a second) and waits for the low-voltage alarm. Scans, pins, cameras and statistics are off. If the ADC is set up, it also takes one power reading every 5 seconds.
 - Programs run in their own cgroup, with 200 times the CPU weight of the dashboard.
 - Without live preview, a program is started as plain Python. With live preview, `cv2.imshow` is redirected to the browser, and pictures are only encoded while someone watches.
+
+## Power measurement
+
+In Settings, choose which ADS1x15 input (A0 to A3) measures the battery, the kicker capacitor and the main current. Then calibrate each one: measure the real value with a multimeter, enter it, press **Calibrate** and save.
+
+- Below 11.4 V the dashboard shows a warning, below 11.1 V an alert. Both limits are in Settings. Three readings in a row must agree, about 2 seconds, so a short drop when the motors start does not count.
+- The level in percent is an estimate from the voltage of a 3-cell LiPo. It reads lower while the motors turn.
+- The battery is checked every 5 seconds, also with no page open and while a program runs. The Info page reads twice a second when no program runs.
+- The ADC has one converter for all inputs. The dashboard checks that each result is its own, but robot code that reads the same ADC can get a wrong value now and then. If that happens, turn off measuring during programs in Settings.
 
 ## Capture
 

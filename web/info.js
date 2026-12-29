@@ -1,5 +1,6 @@
 import { h, get, post, attempt, toast, confirm, on, state } from "./app.js";
 import { cameraPanel } from "./camera.js";
+import { powerPanel } from "./power.js";
 
 const READABLE = ["mpu6050", "hmc5883l", "vcnl4040", "ads1x15"];
 const time = (s) => { const d = Math.floor(s / 86400), hr = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60; return d ? `${d} d ${hr} h` : hr ? `${hr} h ${m} min` : `${m} min`; };
@@ -38,7 +39,7 @@ export function open(root) {
       const s = await get("stats");
       stats.replaceChildren(tile(s.temp.toFixed(0) + " °C", s.temp >= 80 ? "Too hot, slowing down" : "Temperature", s.temp >= 80), tile(s.cpu.toFixed(0) + " %", "Processor"),
         tile((s.memUsed / 1024).toFixed(1) + " GB", `Memory of ${(s.memTotal / 1024).toFixed(1)} GB`), tile(s.diskFree.toFixed(0) + " GB", "Free storage"),
-        tile(time(s.uptime), "Running for"), tile(s.lowNow ? "Low" : "OK", "Power supply", s.lowNow));
+        tile(time(s.uptime), "Running for"), tile(s.lowNow ? "Low" : "OK", "Pi 5 V supply", s.lowNow));
     } catch { /* the next try may work */ }
   }
   timer = setInterval(refresh, 3000);
@@ -47,13 +48,13 @@ export function open(root) {
   const power = async (action, title, text, button) => {
     if (await confirm(title, text, button, true)) await attempt(async () => { await post("power", { action }); toast(action === "reboot" ? "The Pi is rebooting. This page returns by itself." : "The Pi is turning off"); });
   };
-  const paused = h("div.notice", { hidden: true }, "A program is running, so the hardware tools are paused and nothing here uses the Pi. ", h("a", { href: "#runner" }, "Go to the program"));
+  const paused = h("div.notice", { hidden: true }, "A program is running, so the hardware tools are paused. ", h("a", { href: "#runner" }, "Go to the program"));
   const pinBox = h("div.panel"), motorBox = h("div.panel"), deviceBox = h("div.panel"), camera = cameraPanel(later);
   const tools = h("div.stack", h("div.columns", pinBox, h("div.stack", motorBox, deviceBox)), camera.el);
   root.append(h("div.row.between", h("div", h("h1", state.session.hostname), h("p.dim.small", state.session.model)), h("div.row",
     h("button", { onclick: () => power("reboot", "Reboot the Pi?", "Running programs stop. The dashboard is back in about a minute.", "Reboot") }, "Reboot"),
     h("button.danger", { onclick: () => power("poweroff", "Turn off the Pi?", "To start it again, you need to disconnect and reconnect its power.", "Turn off") }, "Turn off"))),
-    stats, paused, tools);
+    stats, powerPanel(later), paused, tools);
 
   // --- pins ---
   const constant = (name) => {

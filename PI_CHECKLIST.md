@@ -20,6 +20,13 @@ These things could not be tested without the robot. **Lift the wheels off the gr
 - [ ] Pi camera: picture, focus, white balance, crop. USB camera: picture and its controls.
 - [ ] Model test: the distance is about right with the ball at a measured distance.
 
+## Power
+
+- [ ] In Settings, set the three ADC inputs, calibrate them with a multimeter and save.
+- [ ] The Info page shows the same battery voltage as the multimeter, also at a second, lower voltage.
+- [ ] The current is about 0 at rest and rises when a motor turns. If it goes negative, change the sign of its factor.
+- [ ] To test the alerts, set the limits in Settings just above the present voltage. Set them back afterwards.
+
 ## Capture
 
 - [ ] `Enter` takes a photo with both cameras. The Pi camera also works at 2592 × 2592.

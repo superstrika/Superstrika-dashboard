@@ -12,7 +12,8 @@ import (
 // Alert is a pop-up. It stays until someone dismisses it.
 type Alert struct {
 	ID     string    `json:"id"`
-	Kind   string    `json:"kind"` // "voltage" or "reboot"
+	Kind   string    `json:"kind"`  // "voltage", "reboot", "battery-warning" or "battery-low"
+	Level  string    `json:"level"` // "warning", or empty for a serious alert
 	Title  string    `json:"title"`
 	Text   string    `json:"text"`
 	Time   time.Time `json:"time"`
@@ -31,7 +32,9 @@ type Alerts struct {
 	mu     sync.Mutex
 	path   string
 	notify func(Alert)
-	saved  struct {
+	// OnClear is told about alerts that ended by themselves.
+	OnClear func(id string)
+	saved   struct {
 		Open []Alert     `json:"open"`
 		Volt []VoltEvent `json:"volt"`
 	}
@@ -67,7 +70,42 @@ func (a *Alerts) save() {
 	config.WriteJSON(a.path, a.saved)
 }
 
-// Add shows an alert. A second alert of the same kind within ten minutes updates the first one.
+// merges says whether a repeated alert updates the open one instead of adding another.
+func merges(old, next Alert) bool {
+	switch {
+	case old.Kind != next.Kind:
+		return false
+	case next.Kind == "voltage":
+		return next.Time.Sub(old.Time) < 10*time.Minute
+	}
+	return next.Kind == "battery-warning" || next.Kind == "battery-low"
+}
+
+// Clear removes open alerts of one kind, because their cause is gone.
+func (a *Alerts) Clear(kind string) {
+	a.mu.Lock()
+	var kept []Alert
+	var gone []string
+	for _, alert := range a.saved.Open {
+		if alert.Kind == kind {
+			gone = append(gone, alert.ID)
+		} else {
+			kept = append(kept, alert)
+		}
+	}
+	if gone != nil {
+		a.saved.Open = kept
+		a.save()
+	}
+	a.mu.Unlock()
+	for _, id := range gone {
+		if a.OnClear != nil {
+			a.OnClear(id)
+		}
+	}
+}
+
+// Add shows an alert, or updates the open one of the same kind.
 func (a *Alerts) Add(alert Alert) {
 	alert.ID, alert.Count = rand.Text(), 1
 	if alert.Time.IsZero() {
@@ -77,9 +115,9 @@ func (a *Alerts) Add(alert Alert) {
 	isNew := true
 	for i := range a.saved.Open {
 		old := &a.saved.Open[i]
-		if old.Kind == alert.Kind && alert.Kind == "voltage" && alert.Time.Sub(old.Time) < 10*time.Minute {
+		if merges(*old, alert) {
 			old.Count++
-			old.Time = alert.Time
+			old.Time, old.Text = alert.Time, alert.Text
 			alert, isNew = *old, false
 			break
 		}

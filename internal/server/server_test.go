@@ -118,8 +118,8 @@ func TestLoginLimitAndLogout(t *testing.T) {
 func TestSettings(t *testing.T) {
 	s, h := newServer(t)
 	cookie := login(t, h)
-	w := call{method: "PUT", path: "/api/config", cookie: cookie, body: `{"projectDir":"/nope","pins":{"SERVO_PIN":[99]},"previewFps":500}`}.do(h)
-	for _, want := range []string{"projectDir", "pins.SERVO_PIN", "previewFps"} {
+	w := call{method: "PUT", path: "/api/config", cookie: cookie, body: `{"projectDir":"/nope","pins":{"SERVO_PIN":[99]},"previewFps":500,"power":{"warn":11,"alarm":12,"battery":{"input":1},"kicker":{"input":1}}}`}.do(h)
+	for _, want := range []string{"projectDir", "pins.SERVO_PIN", "previewFps", "power.alarm", "power.kicker.input"} {
 		if w.Code != 400 || !strings.Contains(w.Body.String(), want) {
 			t.Errorf("no error for %s: %s", want, w.Body)
 		}

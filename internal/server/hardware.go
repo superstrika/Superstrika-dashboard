@@ -33,6 +33,28 @@ func (s *Server) environment() []string {
 
 func (s *Server) stats(w http.ResponseWriter, r *http.Request) error { return send(w, s.HW.Stats()) }
 
+func (s *Server) measurements(w http.ResponseWriter, r *http.Request) error {
+	return send(w, s.Power.Now())
+}
+
+// adcInput reads one input as plain volts, to calibrate it in Settings before saving.
+func (s *Server) adcInput(w http.ResponseWriter, r *http.Request) error {
+	if s.Runner.Running() {
+		return runner.ErrRunning
+	}
+	var bus, address, input int
+	q := r.URL.Query()
+	if _, err := fmt.Sscan(q.Get("bus")+" "+q.Get("address")+" "+q.Get("input"), &bus, &address, &input); err != nil ||
+		bus < 0 || bus > 6 || address < 0x48 || address > 0x4B || input < 0 || input > 3 {
+		return httpError{http.StatusBadRequest, "Choose the ADC address and input first"}
+	}
+	volts, err := s.Power.Average(bus, address, input)
+	if err != nil {
+		return err
+	}
+	return send(w, map[string]float64{"volts": volts})
+}
+
 func (s *Server) pins(w http.ResponseWriter, r *http.Request) error {
 	if s.Runner.Running() {
 		return runner.ErrRunning

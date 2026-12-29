@@ -114,7 +114,7 @@ export function confirm(title, text, action, danger) {
 const alertBox = document.getElementById("alerts");
 function showAlert(a) {
   document.getElementById("alert-" + a.id)?.remove();
-  alertBox.append(h("div.alert", { id: "alert-" + a.id }, h("h2", a.title + (a.count > 1 ? ` (${a.count} times)` : "")),
+  alertBox.append(h("div.alert" + (a.level === "warning" ? ".warning" : ""), { id: "alert-" + a.id }, h("h2", a.title + (a.count > 1 ? ` (${a.count} times)` : "")),
     h("p", { style: "margin-top:5px" }, a.text),
     h("p.small.dim", new Date(a.time).toLocaleString()),
     a.detail?.length ? h("pre", a.detail.join("\n")) : null,

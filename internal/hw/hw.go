@@ -25,10 +25,11 @@ type HW struct {
 	lastTotal uint64
 	low       bool
 	fakePins  map[int]string
+	FakeADC   [4]float64 // volts at A0 to A3 for --fake
 }
 
 func New(fake bool, alerts *Alerts) *HW {
-	return &HW{Fake: fake, Alerts: alerts, fakePins: map[int]string{}}
+	return &HW{Fake: fake, Alerts: alerts, fakePins: map[int]string{}, FakeADC: [4]float64{3, 2, 2.6, 0}}
 }
 
 type Stats struct {

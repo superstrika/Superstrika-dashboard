@@ -41,6 +41,34 @@ function draw(root, data, layouts) {
   const labels = h("textarea", { rows: 4, placeholder: "26: Status light", value: Object.entries(c.pinLabels || {}).map(([p, t]) => `${p}: ${t}`).join("\n") });
   const matches = Object.fromEntries(Object.entries(KINDS).map(([k]) => [k, h("textarea", { rows: 2, value: (c.matches?.[k] || []).join("\n") })]));
 
+  // --- power measurement ---
+  const w = c.power, power = {};
+  const input = (key, value, props = {}) => (boxes["power." + key] = power[key] = h("input", { value, inputMode: "decimal", ...props }));
+  const wrap = (label, el, help) => h("label.field", h("span", label), el, help ? h("span.small.dim", help) : null, h("span.problem"));
+  const number = (el) => parseFloat(el.value.replace(",", "."));
+  const address = (boxes["power.address"] = h("select", [0x48, 0x49, 0x4a, 0x4b].map((a) => h("option", { value: a, selected: a === w.address }, "0x" + a.toString(16).toUpperCase()))));
+  const raw = (m) => get(`measurements/input?bus=${number(power.bus)}&address=${address.value}&input=${m.pin.value}`).then((r) => r.volts);
+  const meters = [["battery", "Battery voltage", "V", "Volts per volt at the ADC (divider ratio)"], ["kicker", "Kicker capacitor voltage", "V", "Volts per volt at the ADC (divider ratio)"], ["current", "Main current", "A", "Amps per volt at the ADC"]].map(([key, title, unit, factorLabel]) => {
+    const m = { key, pin: h("select", h("option", { value: -1 }, "Not connected"), [0, 1, 2, 3].map((i) => h("option", { value: i, selected: w[key].input === i }, `A${i} (input ${i + 1})`))) };
+    boxes[`power.${key}.input`] = m.pin;
+    m.factor = input(key + ".factor", w[key].factor);
+    m.offset = input(key + ".offset", w[key].offset);
+    const real = h("input", { inputMode: "decimal", placeholder: "Measured value in " + unit, "aria-label": `${title}: measured value` });
+    const calibrate = () => attempt(async () => {
+      const want = number(real);
+      if (!want) throw new Error("Measure the real value first and enter it");
+      const volts = (await raw(m)) - (number(m.offset) || 0);
+      if (Math.abs(volts) < 0.02) throw new Error("The ADC sees almost nothing on this input. Check the input and the wiring");
+      m.factor.value = +(want / volts).toFixed(4);
+      toast("Calibrated. Save the settings to use it");
+    });
+    const zero = () => attempt(async () => { m.offset.value = +(await raw(m)).toFixed(4); toast("Zero is set. Save the settings to use it"); });
+    m.el = h("div.stack.meterset", { style: "gap:10px" }, h("h3", title), h("div.two", wrap("ADC input", m.pin), wrap(factorLabel, m.factor), wrap("ADC volts at zero", m.offset, key === "current" ? "Often 2.5 V for sensors that measure both directions" : "Normally 0")),
+      h("div.row", h("div.grow", { style: "max-width:240px" }, real), h("button", { onclick: calibrate }, "Calibrate"), h("button", { onclick: zero }, key === "current" ? "No current now: set zero" : "0 V now: set zero")));
+    return m;
+  });
+  const duringRun = h("input", { type: "checkbox", checked: w.duringRun });
+
   const problem = h("p.problem", { role: "alert" });
   const card = (title, text, ...children) => h("section.panel.stack", h("div", h("h2", title), text ? h("p.small.dim", text) : null), ...children);
 
@@ -51,6 +79,16 @@ function draw(root, data, layouts) {
     for (const key of ["projectDir", "moduleDir", "mainFile", "python", "modelsDir", "logPath"]) next[key] = boxes[key].value.trim();
     for (const key of ["port", "previewFps", "previewQuality"]) next[key] = +boxes[key].value;
     for (const key of ["lowVoltageAlert", "rebootAlert", "stopPinsOnExit"]) next[key] = boxes[key].checked;
+    next.power = { bus: number(power.bus), address: +address.value, cells: number(power.cells), warn: number(power.warn), alarm: number(power.alarm), duringRun: duringRun.checked };
+    for (const m of meters) next.power[m.key] = { input: +m.pin.value, factor: number(m.factor), offset: number(m.offset) };
+    // NaN would arrive as null and quietly keep the old value.
+    const wrong = Object.entries(power).filter(([, el]) => !Number.isFinite(number(el)));
+    if (wrong.length) {
+      for (const [, el] of wrong) { el.classList.add("invalid"); el.parentElement.querySelector(".problem").textContent = "Enter a number"; }
+      problem.textContent = "Some settings cannot be used.";
+      wrong[0][1].scrollIntoView({ block: "center" });
+      return;
+    }
     next.motorNames = motors.map((m, i) => m.name.value.trim() || "Motor " + (i + 1));
     next.motorFlip = motors.map((m) => m.flip.checked);
     if (motors.some((m) => m.pins.value.trim())) {
@@ -92,6 +130,10 @@ function draw(root, data, layouts) {
     card("Motors", "Empty GPIO fields use consts/data.py. Changes here affect this dashboard only, not the robot code.",
       ...motors.map((m) => h("div.two", { style: "align-items:end" }, h("label.field", h("span", "Name"), m.name), h("label.field", h("span", "GPIO pair"), m.pins), h("label.check", m.flip, "Reverse direction")))),
     card("Other pins", "", h("div.two", pinFields), h("label.field", h("span", "Names for other GPIOs, one per line"), labels)),
+    card("Power measurement", "What is connected to the ADS1x15 analog converter. To calibrate, measure the real value with a multimeter, enter it and press Calibrate.",
+      h("div.two", wrap("ADC address", address), wrap("I2C bus", input("bus", w.bus))), ...meters.map((m) => m.el)),
+    card("Battery", "The alerts need the battery input above.", h("div.two", wrap("Warning below (V)", input("warn", w.warn)), wrap("Alert below (V)", input("alarm", w.alarm)), wrap("LiPo cells in series", input("cells", w.cells), "3 for an 11.1 V battery. Used for the level in percent")),
+      h("label.check", duringRun, "Keep measuring while a program runs, every 5 seconds"), h("p.small.dim", "Turn this off if the robot code reads the same ADC and gets wrong values.")),
     card("Programs for each device", "These are offered next to the device on the Info page. One path per line.", h("div.two", Object.entries(matches).map(([k, el]) => h("label.field", h("span", KINDS[k]), el)))),
     card("Live preview", "Lower values leave more of the processor for the robot.", h("div.two", field("previewFps", "Pictures per second", { type: "number", min: 0.5, max: 30, step: 0.5 }), field("previewQuality", "Picture quality (10 to 95)", { type: "number", min: 10, max: 95 }))),
     card("Alerts and safety", "", check("lowVoltageAlert", "Warn about low voltage"), check("rebootAlert", "Explain unexpected reboots"), check("stopPinsOnExit", "Switch off motor, dribbler and kicker pins when a program ends")),

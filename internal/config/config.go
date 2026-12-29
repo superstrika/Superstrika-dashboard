@@ -42,6 +42,62 @@ type Config struct {
 	PinLabels map[string]string `json:"pinLabels"`
 	// Matches lists the programs offered for a device kind, for example "mpu6050".
 	Matches map[string][]string `json:"matches"`
+
+	Power Power `json:"power"`
+}
+
+// Power says what is measured on the inputs of the ADS1x15 analog converter.
+type Power struct {
+	Bus       int     `json:"bus"`
+	Address   int     `json:"address"`
+	Battery   Meter   `json:"battery"`
+	Kicker    Meter   `json:"kicker"`
+	Current   Meter   `json:"current"`
+	Cells     int     `json:"cells"` // LiPo cells in series, for the battery level
+	Warn      float64 `json:"warn"`
+	Alarm     float64 `json:"alarm"`
+	DuringRun bool    `json:"duringRun"`
+}
+
+// Meter turns the voltage at an ADC input into a value: (voltage - Offset) * Factor.
+type Meter struct {
+	Input  int     `json:"input"` // 0 to 3 for A0 to A3, -1 when nothing is connected
+	Factor float64 `json:"factor"`
+	Offset float64 `json:"offset"`
+}
+
+func (p Power) Used() bool {
+	return p.Battery.Input >= 0 || p.Kicker.Input >= 0 || p.Current.Input >= 0
+}
+
+func (p Power) check(bad map[string]string) {
+	if p.Bus < 0 || p.Bus > 6 {
+		bad["power.bus"] = "Enter an I2C bus from 0 to 6"
+	}
+	if p.Address < 0x48 || p.Address > 0x4B {
+		bad["power.address"] = "The address must be 0x48 to 0x4B"
+	}
+	if p.Cells < 1 || p.Cells > 8 {
+		bad["power.cells"] = "Enter 1 to 8 cells"
+	}
+	if !(p.Alarm > 0 && p.Alarm < p.Warn && p.Warn < 100) {
+		bad["power.alarm"] = "The alert must be below the warning, and both above 0"
+	}
+	used := map[int]bool{}
+	for _, m := range []struct {
+		name string
+		Meter
+	}{{"battery", p.Battery}, {"kicker", p.Kicker}, {"current", p.Current}} {
+		if m.Input < -1 || m.Input > 3 {
+			bad["power."+m.name+".input"] = "Choose A0 to A3"
+		} else if m.Input >= 0 && used[m.Input] {
+			bad["power."+m.name+".input"] = "This input is used twice"
+		}
+		used[m.Input] = true
+		if m.Factor == 0 {
+			bad["power."+m.name+".factor"] = "Enter a number other than 0"
+		}
+	}
 }
 
 // PinNames are the constants that may be overridden, and how many pins each one holds.
@@ -65,6 +121,8 @@ func Default() Config {
 			"camera-pi":  {"robot/components/raspiCamera.py", "robot/calibration/focus_tuner.py", "robot/tests/captureRaspiFrame.py"},
 			"camera-usb": {"robot/components/webcamera.py", "robot/tests/captureWebFrames.py"},
 		},
+		Power: Power{Bus: 1, Address: 0x48, Battery: Meter{-1, 1, 0}, Kicker: Meter{-1, 1, 0}, Current: Meter{-1, 1, 0},
+			Cells: 3, Warn: 11.4, Alarm: 11.1, DuringRun: true},
 	}
 }
 
@@ -134,6 +192,7 @@ func (c Config) Check() map[string]string {
 	if len(c.MotorNames) != 4 || len(c.MotorFlip) != 4 {
 		bad["motorNames"] = "There must be exactly four motors"
 	}
+	c.Power.check(bad)
 	return bad
 }
 

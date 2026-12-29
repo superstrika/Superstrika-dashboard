@@ -5,7 +5,7 @@ import time
 
 class SMBus:
     def __init__(self, bus=1):
-        pass
+        self.written = {}
 
     def __enter__(self):
         return self
@@ -34,8 +34,10 @@ class SMBus:
         pass
 
     def read_i2c_block_data(self, address, register, length):
+        if (address, register) in self.written:
+            return self.written[address, register]
         v = int(300 * math.sin(time.time())) & 0xFFFF
         return ([v >> 8, v & 0xFF] * 3)[:length]
 
-    def write_i2c_block_data(self, *a):
-        pass
+    def write_i2c_block_data(self, address, register, data):
+        self.written[address, register] = list(data)

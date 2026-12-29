@@ -32,6 +32,7 @@ type Server struct {
 	Store   *config.Store
 	HW      *hw.HW
 	Alerts  *hw.Alerts
+	Power   *hw.PowerMeter
 	Runner  *runner.Runner
 	Shell   *runner.Shell
 	Helpers string // folder with the Python helpers
@@ -65,7 +66,9 @@ type failure struct {
 func New(store *config.Store, fake bool, helpers, runtime string, web fs.FS) *Server {
 	s := &Server{Store: store, Fake: fake, Helpers: helpers, Runtime: runtime, web: web, fails: map[string]failure{}, batches: map[string][]string{}}
 	s.Alerts = hw.NewAlerts(store.Dir(), func(a hw.Alert) { s.hub.send("alert", a) })
+	s.Alerts.OnClear = func(id string) { s.hub.send("dismissed", id) }
 	s.HW = hw.New(fake, s.Alerts)
+	s.Power = hw.NewPowerMeter(s.HW, func() config.Power { return store.Get().Power }, func() bool { return s.Runner.Running() })
 	s.Runner = runner.New(func(st runner.State) { s.hub.send("run", st) }, s.programEnded)
 	s.Shell = runner.NewShell(s.shellCommand)
 	return s
@@ -96,6 +99,8 @@ func (s *Server) Handler() http.Handler {
 
 	private("GET /api/stats", s.stats)
 	private("GET /api/pins", s.pins)
+	private("GET /api/measurements", s.measurements)
+	private("GET /api/measurements/input", s.adcInput)
 	private("POST /api/scan", s.scan)
 	private("POST /api/hw", s.hardware)
 	private("POST /api/hw/release", s.release)
@@ -129,6 +134,14 @@ func (s *Server) Handler() http.Handler {
 		private("POST /api/fake/voltage", func(w http.ResponseWriter, r *http.Request) error {
 			s.HW.SetLow(false, true)
 			s.HW.SetLow(true, true)
+			return nil
+		})
+		private("POST /api/fake/adc", func(w http.ResponseWriter, r *http.Request) error {
+			var in struct{ Volts [4]float64 }
+			if err := body(w, r, &in); err != nil {
+				return err
+			}
+			s.HW.SetFakeADC(in.Volts)
 			return nil
 		})
 	}

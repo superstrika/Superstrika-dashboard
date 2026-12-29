@@ -38,6 +38,49 @@ func (b i2c) ioctl(request, arg uintptr) error {
 	return nil
 }
 
+// writeWord sends the low byte first, as SMBus wants it.
+func (b i2c) writeWord(register uint8, value uint16) error {
+	data := [34]byte{byte(value), byte(value >> 8)}
+	call := smbusCall{read: 0, command: register, size: 3, data: unsafe.Pointer(&data)}
+	err := b.ioctl(i2cSmbus, uintptr(unsafe.Pointer(&call)))
+	runtime.KeepAlive(&data)
+	return err
+}
+
+type adsPort struct{ b i2c }
+
+// The ADS1x15 sends the high byte first.
+func swap(v uint16) uint16 { return v<<8 | v>>8 }
+
+func (p adsPort) read(register uint8) (uint16, error) {
+	v, err := p.b.transfer(3, register)
+	return swap(v), err
+}
+
+func (p adsPort) write(register uint8, value uint16) error {
+	return p.b.writeWord(register, swap(value))
+}
+
+func readADC(bus, address int, inputs []int) ([]float64, error) {
+	path := fmt.Sprintf("/dev/i2c-%d", bus)
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b := i2c{f}
+	if err := b.ioctl(i2cSlave, uintptr(address)); err != nil {
+		return nil, fmt.Errorf("the ADC at 0x%02X is used by a system driver: %w", address, err)
+	}
+	volts := make([]float64, len(inputs))
+	for i, input := range inputs {
+		if volts[i], err = convert(adsPort{b}, input); err != nil {
+			return nil, fmt.Errorf("the ADC at 0x%02X on I2C %d did not answer: %w", address, bus, err)
+		}
+	}
+	return volts, nil
+}
+
 // transfer reads size 1 (a bare byte), 2 (byte register) or 3 (word register).
 func (b i2c) transfer(size uint32, register uint8) (uint16, error) {
 	var data [34]byte

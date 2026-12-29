@@ -221,8 +221,17 @@ class Agent:
 
         def channel(n):
             # single shot, AINn to ground, +-4.096 V, 128 samples/s (1600 on an ADS1015)
-            i2c.write_i2c_block_data(address, 0x01, [0xC3 | (n << 4), 0x83])
-            time.sleep(0.009)
+            # The dashboard's battery check may use the same chip. If it switched the input in
+            # between, the settings read back differently, so try again.
+            want = [0xC3 | (n << 4), 0x83]
+            for _ in range(5):
+                i2c.write_i2c_block_data(address, 0x01, want)
+                time.sleep(0.009)
+                if i2c.read_i2c_block_data(address, 0x01, 2) == want:
+                    break
+                time.sleep(0.005)
+            else:
+                raise RuntimeError("The analog converter is busy")
             high, low = i2c.read_i2c_block_data(address, 0x00, 2)
             raw = (high << 8) | low
             return (raw - 65536 if raw & 0x8000 else raw) * 4.096 / 32768
