@@ -18,7 +18,19 @@ cd ~/Superstrika-console && ./deploy/install.sh
 
 The installer asks for a team password, installs the service and starts it. Then open `http://superstrika.local:8090`, and go through [PI_CHECKLIST.md](PI_CHECKLIST.md) once.
 
-To update, run both commands again. To remove the service, run `./deploy/uninstall.sh`.
+### Without a computer
+
+GitHub builds the dashboard on every push to `main`. Pushing a tag that starts with `v` also publishes a release. On the Pi, this downloads and installs the newest release:
+
+```bash
+mkdir -p ~/Superstrika-console && cd ~/Superstrika-console
+wget -O- https://github.com/superstrika/Superstrika-dashboard/releases/latest/download/superstrika-dashboard-pi.tar.gz | tar -xz
+./deploy/install.sh
+```
+
+### Update and remove
+
+To update, run the same commands again. Your settings stay. To remove the service, run `./deploy/uninstall.sh`.
 
 | Task | Command on the Pi |
 |---|---|
