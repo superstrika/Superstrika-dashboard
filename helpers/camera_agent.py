@@ -39,11 +39,20 @@ PI_CONTROLS = {
 USB_CONTROLS = {
     "focus_automatic_continuous": "Autofocus", "focus_auto": "Autofocus", "focus_absolute": "Focus",
     "white_balance_automatic": "Automatic white balance", "white_balance_temperature_auto": "Automatic white balance",
-    "white_balance_temperature": "White balance (K)", "auto_exposure": "Exposure mode",
-    "exposure_auto": "Exposure mode", "exposure_time_absolute": "Exposure time", "exposure_absolute": "Exposure time",
+    "white_balance_temperature": "White balance (K)", "auto_exposure": "Automatic exposure",
+    "exposure_auto": "Automatic exposure", "exposure_time_absolute": "Exposure time", "exposure_absolute": "Exposure time",
     "brightness": "Brightness", "contrast": "Contrast", "saturation": "Saturation", "gain": "Gain",
     "sharpness": "Sharpness", "gamma": "Gamma", "backlight_compensation": "Backlight compensation",
 }
+# The camera refuses these ("Permission denied") while their automatic control is on.
+USB_AUTOMATIC = {
+    "focus_absolute": ("focus_automatic_continuous", "focus_auto"),
+    "white_balance_temperature": ("white_balance_automatic", "white_balance_temperature_auto"),
+    "exposure_time_absolute": ("auto_exposure", "exposure_auto"),
+    "exposure_absolute": ("auto_exposure", "exposure_auto"),
+}
+EXPOSURE_MODES = ("auto_exposure", "exposure_auto")  # a menu: 1 is manual, and most cameras have one other choice
+EXPOSURE_MANUAL = 1
 
 
 def send(**message):
@@ -174,6 +183,8 @@ class UsbCamera:
         self.area = (0, 0, width, height)
         self.crop = squareCrop(options.get("crop"), self.area)
         self.focus = self.reported = None
+        self.needsOff = {}  # control -> the automatic control that locks it
+        self.automaticExposure = 3
 
     def _v4l2(self, *arguments):
         if os.environ.get("SSC_FAKE"):
@@ -187,11 +198,26 @@ class UsbCamera:
             text = self._v4l2("--list-ctrls").stdout
         except (OSError, subprocess.SubprocessError):
             return []
-        return parseV4l2(text)
+        result = parseV4l2(text)
+        self.needsOff = {c["name"]: c["needsOff"] for c in result if "needsOff" in c}
+        self.automaticExposure = next((c["automatic"] for c in result if "automatic" in c), 3)
+        return result
 
     def set(self, name, value, everything):
         if name not in USB_CONTROLS:
             raise ValueError(f"Unknown control {name}")
+        if everything.get(self.needsOff.get(name)):
+            return  # locked now; it is sent when the automatic control is switched off
+        if name in EXPOSURE_MODES:
+            self._write(name, self.automaticExposure if value else EXPOSURE_MANUAL)
+        else:
+            self._write(name, value)
+        if not value:
+            for locked, automatic in self.needsOff.items():
+                if automatic == name:
+                    self._write(locked, everything[locked])
+
+    def _write(self, name, value):
         result = self._v4l2(f"--set-ctrl={name}={int(value)}")
         if result.returncode or result.stderr.strip():
             raise RuntimeError(result.stderr.strip() or "The camera did not accept this value")
@@ -225,10 +251,18 @@ def parseV4l2(text):
         if kind == "bool":
             item["kind"] = "switch"
             item["value"] = bool(item["value"])
+        elif name in EXPOSURE_MODES:
+            modes = [m for m in (values.get("value"), values.get("default"), 3) if m not in (None, EXPOSURE_MANUAL)]
+            item.update(kind="switch", value=item["value"] != EXPOSURE_MANUAL, automatic=modes[0])
         else:
             item.update(kind="slider", min=values.get("min", 0), max=values.get("max", 255),
                         step=values.get("step", 1) or 1)
         result.append(item)
+    names = {c["name"] for c in result}
+    for item in result:
+        for automatic in USB_AUTOMATIC.get(item["name"], ()):
+            if automatic in names:
+                item["needsOff"] = automatic
     return result
 
 

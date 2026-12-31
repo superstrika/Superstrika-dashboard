@@ -95,8 +95,9 @@ document.addEventListener("visibilitychange", () => {
 
 // --- pop-ups ---
 export function toast(text, bad) {
-  const el = h("div.toast" + (bad ? ".bad" : ""), text);
-  document.getElementById("toasts").append(el);
+  const el = h("div.toast" + (bad ? ".bad" : ""), text), box = document.getElementById("toasts");
+  [...box.children].find((old) => old.textContent === text)?.remove(); // the same message once is enough
+  box.append(el);
   setTimeout(() => el.remove(), bad ? 7000 : 3000);
 }
 

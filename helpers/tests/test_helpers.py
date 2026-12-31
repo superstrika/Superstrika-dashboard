@@ -251,6 +251,18 @@ class Camera(unittest.TestCase):
         self.assertEqual(self.command(p, cmd="crop", crop=None)["crop"], [80, 0, 480])
         next(stream)
 
+    def test_usb_locked_controls(self):
+        """The simulated camera refuses a locked value, as real ones do."""
+        p, _ = self.start(mode="live", kind="usb")
+        controls = {c["name"]: c for c in self.read(p, "opened")["controls"]}
+        for locked, automatic, value in (("white_balance_temperature", "white_balance_automatic", 3000),
+                                         ("exposure_time_absolute", "auto_exposure", 400)):
+            self.assertEqual(controls[locked]["needsOff"], automatic)
+            self.assertIs(controls[automatic]["value"], True)
+            for name, new in ((locked, value), (automatic, False), (locked, value + 1), (automatic, True), (locked, value)):
+                reply = self.command(p, cmd="set", name=name, value=new)
+                self.assertTrue(reply["ok"], (name, new, reply))
+
     def model(self, **options):
         try:
             import ultralytics, onnxruntime  # noqa

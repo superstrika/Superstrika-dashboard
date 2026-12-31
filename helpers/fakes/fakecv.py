@@ -48,10 +48,22 @@ User Controls
       white_balance_temperature 0x0098091a (int)    : min=2800 max=6500 step=1 default=4600 value=4600 flags=inactive
 Camera Controls
                   auto_exposure 0x009a0901 (menu)   : min=0 max=3 default=3 value=3 (Aperture Priority Mode)
+         exposure_time_absolute 0x009a0902 (int)    : min=1 max=5000 step=1 default=157 value=157 flags=inactive
 """
+usb = {"white_balance_automatic": 1, "auto_exposure": 3}
 
 
 def v4l2(*arguments):
+    """Like a real camera, refuses a value whose automatic control is on."""
+    name, _, value = arguments[0].removeprefix("--set-ctrl=").partition("=")
+    if value:
+        locked = {"white_balance_temperature": usb["white_balance_automatic"],
+                  "exposure_time_absolute": usb["auto_exposure"] != 1}
+        if locked.get(name):
+            return types.SimpleNamespace(stdout="", stderr=f"{name}: Permission denied", returncode=255)
+        if name == "auto_exposure" and int(value) not in (1, 3):
+            return types.SimpleNamespace(stdout="", stderr=f"{name}: Invalid argument", returncode=255)
+        usb[name] = int(value)
     return types.SimpleNamespace(stdout=V4L2, stderr="", returncode=0)
 
 
