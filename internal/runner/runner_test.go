@@ -1,7 +1,10 @@
 package runner
 
 import (
+	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -98,6 +101,34 @@ func TestForceStopsChildrenAtOnce(t *testing.T) {
 	r.Stop(true)
 	if time.Since(start) > time.Second || r.Running() {
 		t.Error("force stop was slow:", time.Since(start))
+	}
+}
+
+func TestKillListed(t *testing.T) {
+	t.Parallel()
+	child := exec.Command("sleep", "60")
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "cgroup.procs")
+	os.WriteFile(file, fmt.Appendf(nil, "0\n%d\n", child.Process.Pid), 0o644)
+	start := time.Now()
+	killListed(file) // this list never gets empty, so it also has to give up
+	if child.Wait(); time.Since(start) > 5*time.Second {
+		t.Error("the process was not killed")
+	}
+}
+
+func TestSecondProgramRuns(t *testing.T) {
+	t.Parallel()
+	r, _ := newRunner()
+	for i := range 3 {
+		if err := r.Start(exec.Command("sh", "-c", "echo hello"), "a.py", "a", false); err != nil {
+			t.Fatal(err)
+		}
+		if s := wait(t, r); s.Result != "Finished" || text(r) != "hello\n" {
+			t.Errorf("run %d: %+v %q", i+1, s, text(r))
+		}
 	}
 }
 

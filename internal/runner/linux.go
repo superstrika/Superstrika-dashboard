@@ -72,7 +72,7 @@ func setGroup(cmd *exec.Cmd, name string) {
 func killGroup(cmd *exec.Cmd, name string) {
 	syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	if g := groups[name]; g != nil {
-		os.WriteFile(filepath.Join(g.Name(), "cgroup.kill"), []byte("1"), 0o644)
+		killListed(filepath.Join(g.Name(), "cgroup.procs"))
 	}
 }
 

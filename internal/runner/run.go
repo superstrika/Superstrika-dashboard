@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -244,4 +246,23 @@ func (r *Runner) Stop(force bool) {
 		r.mu.Unlock()
 		kill()
 	}()
+}
+
+// killListed ends the processes in a cgroup.procs file, and looks again for ones they started meanwhile.
+// Writing to cgroup.kill would be simpler, but some 6.x kernels then also kill every program that is
+// started in that cgroup later (see kill_seq in the kernel's cgroup.c).
+func killListed(file string) {
+	for range 50 {
+		list, err := os.ReadFile(file)
+		if err != nil || len(list) == 0 {
+			return
+		}
+		for _, line := range strings.Fields(string(list)) {
+			// 0 and 1 are not programs: 0 would be the dashboard's own process group.
+			if pid, err := strconv.Atoi(line); err == nil && pid > 1 {
+				syscall.Kill(pid, syscall.SIGKILL)
+			}
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
 }
